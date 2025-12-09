@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MES 製造執行系統 - e-LQC 線上品質檢驗</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        /* Custom Scrollbar for industrial feel */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1; 
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #888; 
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #555; 
+        }
+
+        /* PCB Component Styling */
+        .pcb-board {
+            background-color: #1e6b36; /* PCB Green */
+            background-image: 
+                linear-gradient(rgba(255,255,255,0.05) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255,255,255,0.05) 1px, transparent 1px);
+            background-size: 20px 20px;
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.5);
+        }
+        
+        .component {
+            transition: all 0.2s ease;
+            cursor: pointer;
+            box-shadow: 2px 2px 4px rgba(0,0,0,0.4);
+        }
+        
+        .component:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 10px rgba(255, 255, 0, 0.7);
+            border-color: yellow;
+        }
+
+        .component.selected {
+            border: 2px solid #ef4444; /* Red border */
+            box-shadow: 0 0 15px rgba(239, 68, 68, 0.6);
+        }
+
+        .component.has-defect {
+            background-color: #fee2e2 !important; /* Light Red bg */
+        }
+        
+        .component.has-defect::after {
+            content: '❌';
+            position: absolute;
+            top: -10px;
+            right: -10px;
+            font-size: 14px;
+            background: white;
+            border-radius: 50%;
+        }
+
+        /* Chart Container Constraint Logic */
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 100%;
+            height: 250px;
+            margin: 0 auto;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans min-h-screen flex flex-col">
+
+    <!-- Navigation / Header -->
+    <nav class="bg-white shadow-sm border-b border-slate-200">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between h-16">
+                <div class="flex items-center">
+                    <div class="flex-shrink-0 flex items-center">
+                        <span class="text-2xl font-bold text-slate-700 tracking-tight">MES <span class="text-blue-600">e-LQC</span></span>
+                    </div>
+                    <div class="hidden md:ml-6 md:flex md:space-x-8">
+                        <span class="inline-flex items-center px-1 pt-1 text-sm font-medium text-slate-500">
+                            站別: DIP-Reflow-AOI
+                        </span>
+                        <span class="inline-flex items-center px-1 pt-1 text-sm font-medium text-slate-500">
+                            工單: WO-20231210-001
+                        </span>
+                        <span class="inline-flex items-center px-1 pt-1 text-sm font-medium text-slate-500">
+                            產品: PSU-MainBoard-V3
+                        </span>
+                    </div>
+                </div>
+                <div class="flex items-center">
+                    <span class="text-sm text-slate-400 mr-2">操作員:</span>
+                    <span class="text-sm font-bold text-slate-700 bg-slate-100 px-3 py-1 rounded-full">OP-8821</span>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content Container -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        
+        <!-- Context Intro -->
+        <div class="mb-6 bg-white p-4 rounded-lg shadow-sm border-l-4 border-blue-500">
+            <h2 class="text-lg font-bold text-slate-800">檢驗作業說明</h2>
+            <p class="text-slate-600 text-sm mt-1">
+                此頁面為 PSU 主板塊 (Main Board) 的 PCBA 線上品質檢驗介面。請檢查經過 DIP 插件與回焊爐後的實體板，對照左側模擬圖點選有瑕疵的零件位置，並於右側選擇瑕疵原因 (空焊、漏件等)。確認清單無誤後,點擊「確認錄入」以將數據回傳至 MES 系統。
+            </p>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 h-full">
+            
+            <!-- Left Panel: Interactive PCB Visualization (8 columns) -->
+            <div class="lg:col-span-8 flex flex-col">
+                <div class="bg-white rounded-xl shadow-lg overflow-hidden flex flex-col h-full border border-slate-200">
+                    <div class="p-4 bg-slate-50 border-b border-slate-200 flex justify-between items-center">
+                        <h3 class="font-bold text-slate-700 flex items-center">
+                            <span class="w-2 h-2 rounded-full bg-green-500 mr-2"></span>
+                            零件位置視圖 (Location View)
+                        </h3>
+                        <div class="text-xs text-slate-500 bg-white px-2 py-1 rounded border">
+                            提示: 先點選右側瑕疵類型，再點擊下方零件
+                        </div>
+                    </div>
+                    
+                    <!-- The Board Area -->
+                    <div class="relative flex-grow p-6 bg-slate-200 flex items-center justify-center min-h-[500px]">
+                        <!-- PCB Board Container -->
+                        <div id="pcb-container" class="pcb-board w-full max-w-3xl aspect-[4/3] rounded-lg relative border-4 border-green-900 shadow-2xl">
+                            <!-- Trace details (Decoration using CSS) -->
+                            <div class="absolute top-10 left-0 w-full h-1 bg-green-600 opacity-30"></div>
+                            <div class="absolute bottom-20 left-0 w-full h-1 bg-green-600 opacity-30"></div>
+                            <div class="absolute top-0 left-20 h-full w-1 bg-green-600 opacity-30"></div>
+                            
+                            <!-- Mounting Holes -->
+                            <div class="absolute top-2 left-2 w-4 h-4 rounded-full bg-yellow-600 border-2 border-yellow-200"></div>
+                            <div class="absolute top-2 right-2 w-4 h-4 rounded-full bg-yellow-600 border-2 border-yellow-200"></div>
+                            <div class="absolute bottom-2 left-2 w-4 h-4 rounded-full bg-yellow-600 border-2 border-yellow-200"></div>
+                            <div class="absolute bottom-2 right-2 w-4 h-4 rounded-full bg-yellow-600 border-2 border-yellow-200"></div>
+
+                            <!-- Components will be injected here by JS -->
+                        </div>
+                    </div>
+                    
+                    <!-- Quick Legend -->
+                    <div class="p-3 bg-slate-50 border-t text-xs flex gap-4 justify-center text-slate-600">
+                        <span class="flex items-center"><span class="w-3 h-3 bg-gray-800 mr-1 border border-gray-600"></span> 正常零件</span>
+                        <span class="flex items-center"><span class="w-3 h-3 bg-red-100 mr-1 border border-red-500"></span> 已標記瑕疵</span>
+                        <span class="flex items-center"><span class="w-3 h-3 bg-blue-100 mr-1 border border-blue-500"></span> 選取中</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Panel: Controls & Lists (4 columns) -->
+            <div class="lg:col-span-4 flex flex-col gap-4">
+                
+                <!-- 1. Defect Selector -->
+                <div class="bg-white rounded-xl shadow-md border border-slate-200 p-4">
+                    <h3 class="font-bold text-slate-700 mb-3 border-b pb-2">1. 選擇瑕疵原因</h3>
+                    <div id="defect-buttons" class="grid grid-cols-2 gap-3">
+                        <!-- Buttons generated by JS -->
+                    </div>
+                    <div class="mt-3 text-sm text-center">
+                        當前選擇: <span id="current-defect-display" class="font-bold text-blue-600">請選擇原因...</span>
+                    </div>
+                </div>
+
+                <!-- 2. Batch List -->
+                <div class="bg-white rounded-xl shadow-md border border-slate-200 flex-grow flex flex-col overflow-hidden h-96 lg:h-auto">
+                    <div class="p-4 border-b bg-slate-50 flex justify-between items-center">
+                        <h3 class="font-bold text-slate-700">2. 批次條列清單</h3>
+                        <span id="list-count" class="bg-red-500 text-white text-xs px-2 py-0.5 rounded-full">0</span>
+                    </div>
+                    
+                    <div class="flex-grow overflow-y-auto p-2 bg-slate-50" id="batch-list-container">
+                        <ul id="defect-list" class="space-y-2">
+                            <li class="text-center text-slate-400 text-sm mt-10 italic">尚未錄入資料</li>
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- 3. Actions -->
+                <div class="grid grid-cols-2 gap-4">
+                    <button onclick="clearAll()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold py-3 px-4 rounded-lg shadow transition flex items-center justify-center">
+                        <span class="mr-2">🗑️</span> 清空 (Clear)
+                    </button>
+                    <button onclick="confirmBatch()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-lg shadow-lg shadow-blue-200 transition flex items-center justify-center">
+                        <span class="mr-2">✅</span> 確認 (Confirm)
+                    </button>
+                </div>
+
+                <!-- 4. Session Stats (Mini Dashboard) -->
+                <div class="bg-white rounded-xl shadow-md border border-slate-200 p-4">
+                    <h3 class="font-bold text-slate-700 mb-2 text-xs uppercase tracking-wider">本班次瑕疵統計</h3>
+                    <div class="chart-container">
+                        <canvas id="statsChart"></canvas>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- Statistics Table Section -->
+        <div class="mt-8 bg-white rounded-xl shadow-lg border border-slate-200 overflow-hidden">
+            <div class="p-4 bg-gradient-to-r from-blue-600 to-blue-700 border-b">
+                <h2 class="text-xl font-bold text-white flex items-center">
+                    <span class="mr-2">📊</span> 品質檢驗數據彙總表 (Quality Inspection Summary)
+                </h2>
+            </div>
+            
+            <div class="p-6">
+                <!-- Summary Cards -->
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+                    <div class="bg-gradient-to-br from-blue-50 to-blue-100 p-4 rounded-lg border border-blue-200">
+                        <div class="text-sm text-blue-600 font-medium">總檢驗次數</div>
+                        <div class="text-3xl font-bold text-blue-700 mt-1" id="total-inspections">0</div>
+                    </div>
+                    <div class="bg-gradient-to-br from-red-50 to-red-100 p-4 rounded-lg border border-red-200">
+                        <div class="text-sm text-red-600 font-medium">總瑕疵數</div>
+                        <div class="text-3xl font-bold text-red-700 mt-1" id="total-defects">0</div>
+                    </div>
+                    <div class="bg-gradient-to-br from-green-50 to-green-100 p-4 rounded-lg border border-green-200">
+                        <div class="text-sm text-green-600 font-medium">良品率</div>
+                        <div class="text-3xl font-bold text-green-700 mt-1" id="pass-rate">100%</div>
+                    </div>
+                    <div class="bg-gradient-to-br from-amber-50 to-amber-100 p-4 rounded-lg border border-amber-200">
+                        <div class="text-sm text-amber-600 font-medium">最常見瑕疵</div>
+                        <div class="text-lg font-bold text-amber-700 mt-1" id="top-defect">N/A</div>
+                    </div>
+                </div>
+
+                <!-- Detailed Statistics Table -->
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead class="bg-slate-100 border-b-2 border-slate-300">
+                            <tr>
+                                <th class="px-4 py-3 text-left font-bold text-slate-700">瑕疵類型 (Defect Type)</th>
+                                <th class="px-4 py-3 text-center font-bold text-slate-700">數量 (Count)</th>
+                                <th class="px-4 py-3 text-center font-bold text-slate-700">佔比 (Ratio)</th>
+                                <th class="px-4 py-3 text-center font-bold text-slate-700">趨勢 (Trend)</th>
+                                <th class="px-4 py-3 text-left font-bold text-slate-700">常見零件位置 (Common Locations)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="stats-table-body" class="divide-y divide-slate-200">
+                            <tr>
+                                <td colspan="5" class="px-4 py-8 text-center text-slate-400">尚無數據</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- History Log -->
+                <div class="mt-6 border-t pt-6">
+                    <h3 class="font-bold text-slate-700 mb-3 flex items-center">
+                        <span class="mr-2">📝</span> 錄入歷史記錄 (Inspection History)
+                    </h3>
+                    <div class="bg-slate-50 rounded-lg p-4 max-h-64 overflow-y-auto">
+                        <ul id="history-log" class="space-y-2">
+                            <li class="text-sm text-slate-400 italic">尚無歷史記錄</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // --- Data Definitions ---
+
+        // Defect Types (From prompt: 空焊, 漏件, etc.)
+        const defectTypes = [
+            { id: 'd1', name: '空焊 (Cold Solder)', color: 'border-red-500 text-red-600' },
+            { id: 'd2', name: '漏件 (Missing)', color: 'border-orange-500 text-orange-600' },
+            { id: 'd3', name: '極性反 (Polarity)', color: 'border-purple-500 text-purple-600' },
+            { id: 'd4', name: '短路 (Short)', color: 'border-yellow-600 text-yellow-700' },
+            { id: 'd5', name: '偏移 (Shift)', color: 'border-blue-500 text-blue-600' },
+            { id: 'd6', name: '錯件 (Wrong Part)', color: 'border-gray-600 text-gray-700' }
+        ];
+
+        // 16 Component Locations (Simulated Layout)
+        // using percentages for x (left) and y (top) to place them on the "board"
+        const components = [
+            { id: 'C100', type: 'cap', x: 10, y: 10, w: 8, h: 12, label: 'C100' },
+            { id: 'T010', type: 'trans', x: 25, y: 10, w: 12, h: 12, label: 'T010' },
+            { id: 'R007', type: 'res', x: 45, y: 15, w: 10, h: 6, label: 'R007' },
+            { id: 'U1',   type: 'ic', x: 65, y: 10, w: 20, h: 25, label: 'U1 (MCU)' },
+            
+            { id: 'Q2',   type: 'trans', x: 10, y: 40, w: 12, h: 12, label: 'Q2' },
+            { id: 'C101', type: 'cap', x: 30, y: 40, w: 8, h: 12, label: 'C101' },
+            { id: 'R008', type: 'res', x: 45, y: 35, w: 10, h: 6, label: 'R008' },
+            { id: 'L1',   type: 'coil', x: 65, y: 45, w: 15, h: 15, label: 'L1' },
+
+            { id: 'D4',   type: 'diode', x: 10, y: 65, w: 10, h: 6, label: 'D4' },
+            { id: 'C102', type: 'cap', x: 30, y: 65, w: 8, h: 12, label: 'C102' },
+            { id: 'R009', type: 'res', x: 45, y: 60, w: 10, h: 6, label: 'R009' },
+            { id: 'J1',   type: 'conn', x: 85, y: 30, w: 10, h: 40, label: 'J1' },
+
+            { id: 'C103', type: 'cap', x: 15, y: 80, w: 8, h: 12, label: 'C103' },
+            { id: 'TP1',  type: 'tp', x: 35, y: 85, w: 5, h: 5, label: 'TP1' },
+            { id: 'U2',   type: 'ic', x: 55, y: 75, w: 15, h: 15, label: 'U2' },
+            { id: 'F1',   type: 'fuse', x: 80, y: 80, w: 15, h: 8, label: 'F1' }
+        ];
+
+        // State Management
+        let appState = {
+            currentDefect: null, // Object
+            recordedDefects: [], // Array of { compId, defectName }
+            sessionStats: { '空焊 (Cold Solder)': 0, '漏件 (Missing)': 0, '極性反 (Polarity)': 0, '短路 (Short)': 0, '偏移 (Shift)': 0, '錯件 (Wrong Part)': 0 },
+            totalInspections: 0, // Total batches confirmed
+            historyLog: [], // History of all confirmed batches
+            defectLocations: {} // Track which components have which defects
+        };
+
+        // --- Initialization ---
+        document.addEventListener('DOMContentLoaded', () => {
+            initDefectButtons();
+            initBoard();
+            initChart();
+            renderList();
+            updateStatisticsTable();
+        });
+
+        // --- View Logic: Board ---
+        function initBoard() {
+            const container = document.getElementById('pcb-container');
+            
+            components.forEach(comp => {
+                const el = document.createElement('div');
+                el.className = `component absolute flex items-center justify-center text-xs font-bold text-white select-none`;
+                
+                // Style based on type
+                let bgClass = 'bg-gray-800';
+                let borderRadius = '2px';
+                
+                if (comp.type === 'cap') { bgClass = 'bg-amber-700'; borderRadius = '50% / 10%'; } // Cylindrical look
+                if (comp.type === 'ic') { bgClass = 'bg-gray-900'; borderRadius = '2px'; }
+                if (comp.type === 'res') { bgClass = 'bg-blue-300 text-black'; borderRadius = '2px'; }
+                
+                el.style.left = `${comp.x}%`;
+                el.style.top = `${comp.y}%`;
+                el.style.width = `${comp.w}%`;
+                el.style.height = `${comp.h}%`;
+                el.style.backgroundColor = comp.type === 'cap' ? '#b45309' : (comp.type === 'res' ? '#93c5fd' : '#111827');
+                el.style.borderRadius = borderRadius;
+                el.style.border = '1px solid rgba(255,255,255,0.3)';
+
+                el.innerHTML = `<span class="bg-black bg-opacity-50 px-1 rounded">${comp.label}</span>`;
+                el.dataset.id = comp.id;
+                
+                el.onclick = () => handleComponentClick(comp.id);
+                
+                container.appendChild(el);
+            });
+        }
+
+        // --- View Logic: Controls ---
+        function initDefectButtons() {
+            const container = document.getElementById('defect-buttons');
+            defectTypes.forEach(def => {
+                const btn = document.createElement('button');
+                btn.className = `defect-btn p-2 rounded border-2 bg-slate-50 hover:bg-white hover:shadow transition text-sm font-medium ${def.color.split(' ')[0]} text-slate-600`;
+                btn.innerText = def.name;
+                btn.dataset.name = def.name;
+                btn.dataset.id = def.id;
+                btn.onclick = () => selectDefectType(def, btn);
+                container.appendChild(btn);
+            });
+        }
+
+        // --- Interaction Logic ---
+
+        function selectDefectType(defect, btnElement) {
+            // Update State
+            appState.currentDefect = defect;
+
+            // UI Feedback
+            document.getElementById('current-defect-display').innerText = defect.name;
+            document.getElementById('current-defect-display').className = `font-bold ${defect.color.split(' ')[1]}`;
+            
+            // Toggle Button Classes
+            document.querySelectorAll('.defect-btn').forEach(b => {
+                b.classList.remove('ring-2', 'ring-offset-1', 'bg-blue-50', 'scale-95');
+                b.classList.add('bg-slate-50');
+            });
+            btnElement.classList.remove('bg-slate-50');
+            btnElement.classList.add('ring-2', 'ring-offset-1', 'bg-blue-50', 'ring-blue-400', 'scale-95');
+        }
+
+        function handleComponentClick(compId) {
+            if (!appState.currentDefect) {
+                alert('請先選擇一種瑕疵原因 (Please select a defect reason first)');
+                return;
+            }
+
+            // Check if already exists
+            const exists = appState.recordedDefects.find(d => d.compId === compId && d.defectName === appState.currentDefect.name);
+            if (exists) {
+                // If exists, maybe remove it? Or just alert. Let's toggle removal for UX.
+                removeDefect(exists.id);
+                return;
+            }
+
+            // Add to State
+            const record = {
+                id: Date.now(),
+                compId: compId,
+                defectName: appState.currentDefect.name,
+                timestamp: new Date().toLocaleTimeString()
+            };
+            appState.recordedDefects.push(record);
+
+            // Update UI
+            updateBoardState();
+            renderList();
+        }
+
+        function updateBoardState() {
+            // Reset all marks first
+            document.querySelectorAll('.component').forEach(el => {
+                el.classList.remove('has-defect');
+            });
+
+            // Mark defects
+            appState.recordedDefects.forEach(rec => {
+                const el = document.querySelector(`.component[data-id="${rec.compId}"]`);
+                if (el) el.classList.add('has-defect');
+            });
+        }
+
+        function renderList() {
+            const listEl = document.getElementById('defect-list');
+            const countEl = document.getElementById('list-count');
+            
+            listEl.innerHTML = '';
+            countEl.innerText = appState.recordedDefects.length;
+
+            if (appState.recordedDefects.length === 0) {
+                listEl.innerHTML = '<li class="text-center text-slate-400 text-sm mt-10 italic">尚未錄入資料 (No entries)</li>';
+                return;
+            }
+
+            appState.recordedDefects.forEach(rec => {
+                const li = document.createElement('li');
+                li.className = 'flex justify-between items-center bg-white border p-2 rounded shadow-sm hover:bg-slate-50 transition';
+                li.innerHTML = `
+                    <div class="flex items-center">
+                        <span class="font-bold text-slate-800 w-16">${rec.compId}</span>
+                        <span class="text-sm text-red-600 border-l pl-2 ml-2">${rec.defectName}</span>
+                    </div>
+                    <button onclick="removeDefect(${rec.id})" class="text-slate-400 hover:text-red-500 font-bold px-2">×</button>
+                `;
+                listEl.appendChild(li);
+            });
+            
+            // Auto scroll to bottom
+            const container = document.getElementById('batch-list-container');
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function removeDefect(recordId) {
+            appState.recordedDefects = appState.recordedDefects.filter(r => r.id !== recordId);
+            updateBoardState();
+            renderList();
+        }
+
+        function clearAll() {
+            if(confirm("確定要清空所有項目嗎? (Clear all?)")) {
+                appState.recordedDefects = [];
+                updateBoardState();
+                renderList();
+            }
+        }
+
+        function confirmBatch() {
+            if (appState.recordedDefects.length === 0) {
+                alert("清單為空，無法確認 (List is empty)");
+                return;
+            }
+
+            // Simulate Data Submission
+            alert(`已成功錄入 ${appState.recordedDefects.length} 筆瑕疵資料至 MES 系統! (Data Saved)`);
+            
+            // Update Stats locally for demo
+            appState.recordedDefects.forEach(rec => {
+                const key = defectTypes.find(d => d.name === rec.defectName).name;
+                if(appState.sessionStats[key] !== undefined) {
+                    appState.sessionStats[key]++;
+                }
+                
+                // Track defect locations
+                if (!appState.defectLocations[key]) {
+                    appState.defectLocations[key] = [];
+                }
+                appState.defectLocations[key].push(rec.compId);
+            });
+
+            // Add to history
+            appState.totalInspections++;
+            const timestamp = new Date().toLocaleString('zh-TW');
+            appState.historyLog.unshift({
+                id: appState.totalInspections,
+                timestamp: timestamp,
+                count: appState.recordedDefects.length,
+                defects: [...appState.recordedDefects]
+            });
+
+            updateChart();
+            updateStatisticsTable();
+            updateHistoryLog();
+            
+            // Reset
+            appState.recordedDefects = [];
+            updateBoardState();
+            renderList();
+        }
+
+        // --- Chart Logic ---
+        let statsChart;
+
+        function initChart() {
+            const ctx = document.getElementById('statsChart').getContext('2d');
+            statsChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: defectTypes.map(d => d.name.split(' ')[0]), // Short names
+                    datasets: [{
+                        label: '數量 (Count)',
+                        data: defectTypes.map(d => 0),
+                        backgroundColor: [
+                            'rgba(239, 68, 68, 0.7)',
+                            'rgba(249, 115, 22, 0.7)',
+                            'rgba(168, 85, 247, 0.7)',
+                            'rgba(234, 179, 8, 0.7)',
+                            'rgba(59, 130, 246, 0.7)',
+                            'rgba(75, 85, 99, 0.7)'
+                        ],
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    return context.raw + ' pcs';
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: { precision: 0 }
+                        }
+                    }
+                }
+            });
+        }
+
+        function updateChart() {
+            if (!statsChart) return;
+            const newData = defectTypes.map(d => appState.sessionStats[d.name]);
+            statsChart.data.datasets[0].data = newData;
+            statsChart.update();
+        }
+
+        // --- Statistics Table Logic ---
+        function updateStatisticsTable() {
+            // Update Summary Cards
+            const totalDefects = Object.values(appState.sessionStats).reduce((a, b) => a + b, 0);
+            document.getElementById('total-inspections').innerText = appState.totalInspections;
+            document.getElementById('total-defects').innerText = totalDefects;
+            
+            // Calculate pass rate (假設每次檢驗16個零件)
+            const totalComponents = appState.totalInspections * 16;
+            const passRate = totalComponents > 0 ? (((totalComponents - totalDefects) / totalComponents) * 100).toFixed(1) : 100;
+            document.getElementById('pass-rate').innerText = passRate + '%';
+            
+            // Find top defect
+            let topDefect = 'N/A';
+            let maxCount = 0;
+            Object.entries(appState.sessionStats).forEach(([key, value]) => {
+                if (value > maxCount) {
+                    maxCount = value;
+                    topDefect = key.split(' ')[0];
+                }
+            });
+            document.getElementById('top-defect').innerText = maxCount > 0 ? topDefect : 'N/A';
+
+            // Update Table Body
+            const tbody = document.getElementById('stats-table-body');
+            tbody.innerHTML = '';
+
+            if (totalDefects === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" class="px-4 py-8 text-center text-slate-400">尚無數據</td></tr>';
+                return;
+            }
+
+            defectTypes.forEach((defType, index) => {
+                const count = appState.sessionStats[defType.name];
+                const ratio = totalDefects > 0 ? ((count / totalDefects) * 100).toFixed(1) : 0;
+                
+                // Get trend (simple: compare with previous value, for demo use index)
+                const trend = count > 0 ? (index % 2 === 0 ? '↑' : '→') : '-';
+                const trendColor = trend === '↑' ? 'text-red-500' : (trend === '→' ? 'text-amber-500' : 'text-slate-400');
+                
+                // Get common locations
+                const locations = appState.defectLocations[defType.name] || [];
+                const uniqueLocations = [...new Set(locations)].slice(0, 3).join(', ') || 'N/A';
+
+                const row = document.createElement('tr');
+                row.className = 'hover:bg-slate-50 transition';
+                row.innerHTML = `
+                    <td class="px-4 py-3">
+                        <div class="flex items-center">
+                            <div class="w-3 h-3 rounded-full mr-2" style="background-color: ${getDefectColor(index)}"></div>
+                            <span class="font-medium">${defType.name}</span>
+                        </div>
+                    </td>
+                    <td class="px-4 py-3 text-center font-bold ${count > 0 ? 'text-red-600' : 'text-slate-400'}">${count}</td>
+                    <td class="px-4 py-3 text-center">
+                        <div class="inline-flex items-center bg-slate-100 px-2 py-1 rounded">
+                            ${ratio}%
+                        </div>
+                    </td>
+                    <td class="px-4 py-3 text-center">
+                        <span class="text-xl ${trendColor}">${trend}</span>
+                    </td>
+                    <td class="px-4 py-3 text-sm text-slate-600">${uniqueLocations}</td>
+                `;
+                tbody.appendChild(row);
+            });
+        }
+
+        function getDefectColor(index) {
+            const colors = [
+                'rgba(239, 68, 68, 0.7)',
+                'rgba(249, 115, 22, 0.7)',
+                'rgba(168, 85, 247, 0.7)',
+                'rgba(234, 179, 8, 0.7)',
+                'rgba(59, 130, 246, 0.7)',
+                'rgba(75, 85, 99, 0.7)'
+            ];
+            return colors[index] || 'rgba(100, 100, 100, 0.7)';
+        }
+
+        function updateHistoryLog() {
+            const logEl = document.getElementById('history-log');
+            logEl.innerHTML = '';
+
+            if (appState.historyLog.length === 0) {
+                logEl.innerHTML = '<li class="text-sm text-slate-400 italic">尚無歷史記錄</li>';
+                return;
+            }
+
+            appState.historyLog.slice(0, 10).forEach(log => {
+                const li = document.createElement('li');
+                li.className = 'flex justify-between items-center bg-white border border-slate-200 p-3 rounded hover:bg-slate-50 transition';
+                
+                const defectSummary = log.defects.map(d => d.defectName.split(' ')[0]).join(', ');
+                
+                li.innerHTML = `
+                    <div>
+                        <div class="font-bold text-sm text-slate-700">檢驗 #${log.id}</div>
+                        <div class="text-xs text-slate-500 mt-1">${log.timestamp}</div>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-sm font-bold text-red-600">${log.count} 筆瑕疵</div>
+                        <div class="text-xs text-slate-400">${defectSummary}</div>
+                    </div>
+                `;
+                logEl.appendChild(li);
+            });
+        }
+
+    </script>
+</body>
+</html>

@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2026 學測數B：均標衝刺戰略儀表板</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Noto Sans TC', sans-serif; background-color: #FDFBF7; color: #333; }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 650px;
+            height: 350px;
+            max-height: 400px;
+            margin: 0 auto;
+        }
+        @media (max-width: 768px) {
+            .chart-container { height: 280px; }
+        }
+        .section-card {
+            background-color: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
+            transition: transform 0.2s;
+        }
+        .section-card:hover { transform: translateY(-2px); }
+        .nav-btn.active {
+            background-color: #D97706; /* Amber-600 */
+            color: white;
+            border-color: #D97706;
+        }
+        .timeline-node {
+            transition: all 0.3s ease;
+        }
+        .timeline-node.active {
+            background-color: #FEF3C7; /* Amber-100 */
+            border-left: 4px solid #D97706;
+        }
+    </style>
+</head>
+<body class="bg-[#FDFBF7] text-gray-800">
+
+    <!-- Header / Navigation -->
+    <nav class="bg-white shadow-sm sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between h-16 items-center">
+                <div class="flex items-center">
+                    <span class="text-2xl font-bold text-amber-700 tracking-wider">MATH B <span class="text-gray-600 text-lg font-normal">| 均標戰略室</span></span>
+                </div>
+                <div class="hidden md:flex space-x-4">
+                    <button onclick="scrollToSection('dashboard')" class="text-gray-600 hover:text-amber-600 px-3 py-2 rounded-md text-sm font-medium">戰況分析</button>
+                    <button onclick="scrollToSection('cp-analysis')" class="text-gray-600 hover:text-amber-600 px-3 py-2 rounded-md text-sm font-medium">單元 CP 值</button>
+                    <button onclick="scrollToSection('curriculum')" class="text-gray-600 hover:text-amber-600 px-3 py-2 rounded-md text-sm font-medium">11 堂課計畫</button>
+                    <button onclick="scrollToSection('simulator')" class="text-gray-600 hover:text-amber-600 px-3 py-2 rounded-md text-sm font-medium">分數模擬</button>
+                </div>
+                <div class="md:hidden">
+                   <span class="text-xs text-amber-600 font-bold">目標: 2026.01.18</span>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-12">
+
+        <!-- 1. Intro & Dashboard -->
+        <section id="dashboard" class="grid grid-cols-1 md:grid-cols-12 gap-6">
+            <div class="md:col-span-8 space-y-4">
+                <h1 class="text-4xl font-bold text-gray-900 leading-tight">從猜題到均標的<br><span class="text-amber-600">逆轉勝計畫</span></h1>
+                <p class="text-lg text-gray-600 leading-relaxed">
+                    針對現況，設定目標，在 2026 學測(1/18-1/20)的數學B中取得均標（約 35-45 原始分）。
+                    我們不追求「做對難題」，而是追求「抓對單元」與「穩定基本分」。
+                    本計畫採用 <strong>(3+3+2+2+1) 螺旋式複習法</strong>，聚焦高性價比單元。
+                </p>
+                <div class="flex flex-wrap gap-3 mt-4">
+                    <div class="bg-amber-50 border border-amber-200 rounded-lg px-4 py-2">
+                        <span class="block text-xs text-amber-600 font-bold uppercase">目標日期</span>
+                        <span class="text-lg font-bold">2026.01.18</span>
+                    </div>
+                    <div class="bg-teal-50 border border-teal-200 rounded-lg px-4 py-2">
+                        <span class="block text-xs text-teal-600 font-bold uppercase">總課程數</span>
+                        <span class="text-lg font-bold">11 堂 (22小時)</span>
+                    </div>
+                    <div class="bg-gray-50 border border-gray-200 rounded-lg px-4 py-2">
+                        <span class="block text-xs text-gray-500 font-bold uppercase">目標級分</span>
+                        <span class="text-lg font-bold">均標 (約 5-6 級)</span>
+                    </div>
+                </div>
+            </div>
+            <div class="md:col-span-4 section-card p-6 flex flex-col items-center justify-center">
+                <h3 class="text-sm font-bold text-gray-500 mb-2 uppercase tracking-wide">當前 vs 目標差距</h3>
+                <div class="chart-container" style="height: 200px;">
+                    <canvas id="scoreGaugeChart"></canvas>
+                </div>
+                <p class="text-center text-sm text-gray-500 mt-2">
+                    需從目前 <span class="text-red-500 font-bold">25分</span> 提升至 <span class="text-green-600 font-bold">45分</span>
+                </p>
+            </div>
+        </section>
+
+        <!-- 2. CP Value Analysis -->
+        <section id="cp-analysis" class="border-t border-gray-200 pt-10">
+            <div class="mb-6">
+                <h2 class="text-2xl font-bold text-gray-900">單元性價比 (CP值) 分析</h2>
+                <p class="text-gray-600 mt-2">
+                    針對數B近五年考題分析。X軸代表難度（越右越難），Y軸代表出題頻率（越高越常考），氣泡大小代表配分佔比。
+                    <br><strong>準備策略：</strong>鎖定 <span class="text-amber-600 font-bold">排列組合、函數、多項式</span>。
+                    <br><strong>優化建議：</strong>對於低分群，強烈建議加入 <span class="text-teal-600 font-bold">統計 (圖表判讀)</span>，因為它「頻率高且難度低」。
+                </p>
+            </div>
+            
+            <div class="section-card p-6">
+                <div class="chart-container">
+                    <canvas id="cpBubbleChart"></canvas>
+                </div>
+            </div>
+            
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-6">
+                <div class="bg-white border-l-4 border-amber-500 p-4 shadow-sm">
+                    <h4 class="font-bold text-lg">1. 排列組合與機率</h4>
+                    <p class="text-sm text-gray-600 mt-1">必考且佔分重。但在數B中，常考「窮舉法」與「古典機率」，無需過度鑽研複雜公式。CP值：中高。</p>
+                </div>
+                <div class="bg-white border-l-4 border-amber-500 p-4 shadow-sm">
+                    <h4 class="font-bold text-lg">2. 函數 / 多項式</h4>
+                    <p class="text-sm text-gray-600 mt-1">指數對數的「成長模型」與多項式的「圖形特徵」是數B特產。有讀有分。CP值：高。</p>
+                </div>
+                <div class="bg-white border-l-4 border-teal-500 p-4 shadow-sm bg-teal-50">
+                    <h4 class="font-bold text-lg">★ 策略增補：統計</h4>
+                    <p class="text-sm text-gray-600 mt-1">數B統計常考散布圖、相關係數判讀，幾乎不用計算。對於要起步的考生而言，這是<strong>最補的救命丸</strong>。</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. The 11-Session Plan (Spiral) -->
+        <section id="curriculum" class="border-t border-gray-200 pt-10">
+            <div class="mb-8">
+                <h2 class="text-2xl font-bold text-gray-900">11堂課：五輪螺旋式推進 (3+3+2+2+1)</h2>
+                <p class="text-gray-600 mt-2">
+                    不採用章節式複習，而是採用「螺旋式」反覆掃描。每一輪都有具體的戰略目標，從「建立信心」到「搶分實戰」。
+                    點擊左側輪次查看詳細教學內容。
+                </p>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                <!-- Timeline/Navigation -->
+                <div class="lg:col-span-4 space-y-2" id="round-nav">
+                    <!-- Generated by JS -->
+                </div>
+
+                <!-- Detail Content -->
+                <div class="lg:col-span-8">
+                    <div id="round-detail-card" class="section-card p-8 h-full min-h-[400px] flex flex-col justify-between">
+                        <div>
+                            <div class="flex items-center justify-between mb-4">
+                                <h3 id="detail-title" class="text-2xl font-bold text-gray-800">Round 1: 信心建構期</h3>
+                                <span id="detail-tag" class="bg-amber-100 text-amber-800 text-xs px-3 py-1 rounded-full font-bold">前 3 堂</span>
+                            </div>
+                            <p id="detail-goal" class="text-gray-600 italic mb-6 border-l-2 border-gray-300 pl-4">
+                                目標：讓學生覺得「這題我看過且會算」。只講最核心的定義，不做變形題。
+                            </p>
+                            
+                            <div class="space-y-4">
+                                <div>
+                                    <h4 class="text-sm font-bold text-gray-500 uppercase tracking-wide">教學重點 (Focus)</h4>
+                                    <ul id="detail-focus" class="list-disc list-inside mt-2 text-gray-700 space-y-1">
+                                        <!-- JS Content -->
+                                    </ul>
+                                </div>
+                                <div class="bg-gray-50 p-4 rounded-lg mt-4">
+                                    <h4 class="text-sm font-bold text-gray-500 uppercase tracking-wide">對應高頻考題 (Key Problems)</h4>
+                                    <p id="detail-problems" class="mt-2 text-gray-700 text-sm">
+                                        <!-- JS Content -->
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="mt-8 pt-6 border-t border-gray-100">
+                             <h4 class="text-xs font-bold text-gray-400 uppercase tracking-wide">本輪驗收標準</h4>
+                             <p id="detail-check" class="text-teal-700 font-medium mt-1">學生能獨立完成近5年學測的「單選前3題」。</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 4. Score Simulator & Strategy -->
+        <section id="simulator" class="border-t border-gray-200 pt-10 pb-20">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-10">
+                <div>
+                    <h2 class="text-2xl font-bold text-gray-900">分數組成模擬</h2>
+                    <p class="text-gray-600 mt-2 mb-6">
+                        為什麼只需要「均標」？因為只要掌握基礎題與高頻題，甚至放棄所有難題，依然能達標。
+                        <br>滑動下方滑桿，看看若能掌握「統計圖表」與「基礎運算」，分數會如何變化。
+                    </p>
+                    
+                    <div class="space-y-6 bg-white p-6 rounded-xl shadow-sm border border-gray-200">
+                        <div>
+                            <label class="flex justify-between text-sm font-medium text-gray-700 mb-2">
+                                <span>基礎運算題 (矩陣/多項式) 正確率</span>
+                                <span id="val-base">50%</span>
+                            </label>
+                            <input type="range" id="slider-base" min="0" max="100" value="50" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-amber-600">
+                        </div>
+                        
+                        <div>
+                            <label class="flex justify-between text-sm font-medium text-gray-700 mb-2">
+                                <span>圖表判讀題 (統計/函數) 正確率</span>
+                                <span id="val-graph">40%</span>
+                            </label>
+                            <input type="range" id="slider-graph" min="0" max="100" value="40" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-teal-600">
+                        </div>
+
+                        <div>
+                            <label class="flex justify-between text-sm font-medium text-gray-700 mb-2">
+                                <span>猜題命中率 (剩下的題目)</span>
+                                <span id="val-guess">20%</span>
+                            </label>
+                            <input type="range" id="slider-guess" min="0" max="30" value="20" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-gray-400" disabled>
+                            <p class="text-xs text-gray-400 mt-1">*單選題刪去法後，猜對率設為20% (期望值)</p>
+                        </div>
+
+                        <div class="mt-4 p-4 bg-amber-50 rounded text-center">
+                            <span class="text-sm text-gray-600 block">預估原始分數</span>
+                            <span id="total-score" class="text-4xl font-bold text-amber-700">32</span>
+                            <span class="text-sm text-gray-500 block mt-1" id="score-status">尚需努力 (未達均標)</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex flex-col justify-center">
+                     <h3 class="text-lg font-bold text-gray-800 mb-4">得分結構可視化</h3>
+                     <div class="chart-container">
+                         <canvas id="scoreStackChart"></canvas>
+                     </div>
+                     <div class="mt-6 space-y-2">
+                         <h4 class="font-bold text-gray-700">給老師的建議：</h4>
+                         <ul class="list-disc list-inside text-sm text-gray-600 space-y-1">
+                             <li><strong>捨棄難題：</strong>明確告訴學生，空間向量的複雜計算、排列組合的特殊技巧題，直接跳過，考試時心情會更穩。</li>
+                             <li><strong>混合題拿分：</strong>混合題通常第一小題是簡單的，務必訓練學生「只寫第一小題」。</li>
+                             <li><strong>圖解優先：</strong>數B考題大量依賴圖形，訓練學生「畫圖」比「算式」更重要。</li>
+                         </ul>
+                     </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <footer class="bg-gray-800 text-white py-8 mt-12">
+        <div class="max-w-7xl mx-auto px-4 text-center">
+            <p class="opacity-75">Generated for 2026 Math B Tutoring Plan</p>
+        </div>
+    </footer>
+
+    <script>
+        // --- DATA & STATE ---
+        
+        // Curriculum Data (The 3+3+2+2+1 Plan)
+        const curriculumData = [
+            {
+                id: 1,
+                title: "Round 1: 核心觀念建構",
+                duration: "3 堂課",
+                goal: "針對三大重點單元，只講「定義」與「最簡單公式」。建立「我也能算對」的信心。",
+                focus: [
+                    "<b>排列組合：</b> 窮舉法列表、加法原理 vs 乘法原理、巴斯卡三角形。",
+                    "<b>多項式/函數：</b> 一次與二次函數圖形頂點、指數對數基本運算規則。",
+                    "<b>統計(新增)：</b> 認識散布圖、相關係數正負判斷、標準差概念(不計算)。"
+                ],
+                problems: "單選第1-2題、基本圖表判讀題。",
+                check: "能正確列出所有樣本空間(當n<20時)；能畫出二次函數大略圖形。"
+            },
+            {
+                id: 2,
+                title: "Round 2: 模組化題型攻克",
+                duration: "3 堂課",
+                goal: "針對學測常考的應用情境，建立解題SOP。",
+                focus: [
+                    "<b>生活應用：</b> 指數成長模型(細菌/利息)、三角函數週期(摩天輪/海浪)。",
+                    "<b>幾何與運算：</b> 經緯度距離估算(數B特有)、矩陣的乘法與轉移矩陣。",
+                    "<b>機率：</b> 條件機率的表格法(畫表就解出來)。"
+                ],
+                problems: "選填題前3題、混合題第1小題。",
+                check: "看到「成長率」能列出指數式；看到「條件機率」能畫出表格。"
+            },
+            {
+                id: 3,
+                title: "Round 3: 混合與跨章節",
+                duration: "2 堂課",
+                goal: "訓練「關鍵字」識別能力，分辨題目在考哪個單元。",
+                focus: [
+                    "<b>關鍵字訓練：</b> 看到「最大值」想到頂點或算幾；看到「趨勢」想到斜率。",
+                    "<b>不等式：</b> 結合圖形判斷不等式範圍(數B愛考)。",
+                    "<b>實戰演練：</b> 歷屆試題分類練習，計時作答。"
+                ],
+                problems: "多選題的簡易選項(利用刪去法拿分)。",
+                check: "10題裡面能一眼看出7題的考點。"
+            },
+            {
+                id: 4,
+                title: "Round 4: 模考與斷捨離",
+                duration: "2 堂課",
+                goal: "模擬考試情境，練習「跳題」與「時間分配」。",
+                focus: [
+                    "<b>跳題策略：</b> 題目超過4行且沒圖？跳！計算超過3分鐘？跳！",
+                    "<b>穩定度訓練：</b> 確保基本題100%正確率，不發生粗心錯誤。",
+                    "<b>訂正檢討：</b> 只檢討「該對而錯」的題目，難題直接放掉。"
+                ],
+                problems: "全真模擬考卷。",
+                check: "模擬考能穩定拿到40分(原始分)。"
+            },
+            {
+                id: 5,
+                title: "Round 5: 終極猜題與心態",
+                duration: "1 堂課",
+                goal: "考前最後叮嚀，與「科學猜題法」。",
+                focus: [
+                    "<b>猜題技巧：</b> 數值合理性檢驗、特殊值代入法、圖形測量法(帶尺進去量)。",
+                    "<b>心態建設：</b> 「只要贏過均標線就好，不用贏過隔壁同學」。",
+                    "<b>考前複習：</b> 翻閱這10堂課的錯題筆記。"
+                ],
+                problems: "心智圖與重點公式卡。",
+                check: "學生展現出平靜自信的狀態。"
+            }
+        ];
+
+        // --- CHART INITIALIZATION ---
+        
+        // 1. Gauge Chart (Current vs Target)
+        const ctxGauge = document.getElementById('scoreGaugeChart').getContext('2d');
+        const gaugeChart = new Chart(ctxGauge, {
+            type: 'doughnut',
+            data: {
+                labels: ['目前實力', '目標差距', '剩餘空間'],
+                datasets: [{
+                    data: [25, 20, 55], // 25 current, need +20 to reach 45, 55 left
+                    backgroundColor: ['#E5E7EB', '#D97706', '#FFFFFF'], // Gray, Amber, White
+                    borderWidth: 0,
+                    circumference: 180,
+                    rotation: 270,
+                    cutout: '75%'
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: { enabled: false }
+                }
+            }
+        });
+
+        // 2. Bubble Chart (CP Analysis)
+        const ctxBubble = document.getElementById('cpBubbleChart').getContext('2d');
+        new Chart(ctxBubble, {
+            type: 'bubble',
+            data: {
+                datasets: [{
+                    label: '高CP值單元',
+                    data: [
+                        { x: 3, y: 8, r: 15, unit: '統計(圖表)' }, // Low diff, High freq
+                        { x: 4, y: 7, r: 12, unit: '指數對數' },
+                        { x: 5, y: 7, r: 12, unit: '多項式' },
+                        { x: 4, y: 5, r: 10, unit: '矩陣運算' }
+                    ],
+                    backgroundColor: 'rgba(20, 184, 166, 0.6)', // Teal
+                    borderColor: 'rgba(20, 184, 166, 1)'
+                }, {
+                    label: '高難度/低CP單元',
+                    data: [
+                        { x: 8, y: 8, r: 15, unit: '排列組合' }, // High diff, High freq
+                        { x: 9, y: 4, r: 8, unit: '空間幾何' },
+                        { x: 7, y: 5, r: 10, unit: '三角函數(變形)' }
+                    ],
+                    backgroundColor: 'rgba(217, 119, 6, 0.6)', // Amber
+                    borderColor: 'rgba(217, 119, 6, 1)'
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    x: {
+                        title: { display: true, text: '難度 (Difficulty)' },
+                        min: 0, max: 10,
+                        grid: { display: false }
+                    },
+                    y: {
+                        title: { display: true, text: '出題頻率 (Frequency)' },
+                        min: 0, max: 10
+                    }
+                },
+                plugins: {
+                    tooltip: {
+                        callbacks: {
+                            label: function(context) {
+                                return context.raw.unit + ' (難度:' + context.raw.x + ', 頻率:' + context.raw.y + ')';
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
+        // 3. Stacked Bar Chart (Score Simulation)
+        const ctxStack = document.getElementById('scoreStackChart').getContext('2d');
+        const stackChart = new Chart(ctxStack, {
+            type: 'bar',
+            data: {
+                labels: ['目前狀態', '模擬結果', '均標門檻'],
+                datasets: [
+                    {
+                        label: '基礎運算',
+                        data: [10, 15, 0], // Init values
+                        backgroundColor: '#FCD34D' // Amber 300
+                    },
+                    {
+                        label: '圖表判讀',
+                        data: [10, 12, 0],
+                        backgroundColor: '#2DD4BF' // Teal 400
+                    },
+                    {
+                        label: '猜題/其他',
+                        data: [5, 5, 0],
+                        backgroundColor: '#9CA3AF' // Gray 400
+                    },
+                    {
+                        label: '目標線',
+                        data: [0, 0, 40], // Threshold
+                        backgroundColor: 'rgba(0,0,0,0)',
+                        borderColor: '#DC2626',
+                        borderWidth: {top: 2, right: 0, bottom: 0, left: 0},
+                        borderDash: [5, 5],
+                        type: 'line' 
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    x: { stacked: true },
+                    y: { stacked: true, max: 100, title: {display: true, text: '原始分數'} }
+                }
+            }
+        });
+
+        // --- INTERACTION LOGIC ---
+
+        // 1. Timeline Navigation
+        const navContainer = document.getElementById('round-nav');
+        
+        function renderTimeline() {
+            navContainer.innerHTML = '';
+            curriculumData.forEach((item, index) => {
+                const btn = document.createElement('div');
+                btn.className = `timeline-node p-4 cursor-pointer border-l-4 border-transparent hover:bg-gray-50 rounded-r-lg ${index === 0 ? 'active' : ''}`;
+                btn.onclick = () => loadRoundDetail(index);
+                btn.innerHTML = `
+                    <div class="flex items-center justify-between">
+                        <span class="font-bold text-gray-700">${item.title}</span>
+                        <span class="text-xs bg-white border border-gray-200 px-2 py-1 rounded text-gray-500">${item.duration}</span>
+                    </div>
+                    <p class="text-xs text-gray-400 mt-1 truncate">${item.goal}</p>
+                `;
+                navContainer.appendChild(btn);
+            });
+        }
+
+        function loadRoundDetail(index) {
+            const data = curriculumData[index];
+            
+            // Update UI Active State
+            const nodes = document.querySelectorAll('.timeline-node');
+            nodes.forEach(n => n.classList.remove('active'));
+            nodes[index].classList.add('active');
+
+            // Animate Content Change
+            const card = document.getElementById('round-detail-card');
+            card.style.opacity = '0';
+            
+            setTimeout(() => {
+                document.getElementById('detail-title').innerText = data.title;
+                document.getElementById('detail-tag').innerText = data.duration;
+                document.getElementById('detail-goal').innerText = data.goal;
+                
+                const focusList = document.getElementById('detail-focus');
+                focusList.innerHTML = data.focus.map(f => `<li>${f}</li>`).join('');
+                
+                document.getElementById('detail-problems').innerText = data.problems;
+                document.getElementById('detail-check').innerText = data.check;
+                
+                card.style.opacity = '1';
+            }, 200);
+        }
+
+        // 2. Score Simulator
+        const sBase = document.getElementById('slider-base');
+        const sGraph = document.getElementById('slider-graph');
+        const valBase = document.getElementById('val-base');
+        const valGraph = document.getElementById('val-graph');
+        const totalDisplay = document.getElementById('total-score');
+        const statusDisplay = document.getElementById('score-status');
+
+        function updateSimulation() {
+            const baseRate = parseInt(sBase.value) / 100;
+            const graphRate = parseInt(sGraph.value) / 100;
+            const guessScore = 5; // Fixed assumption
+
+            // Model: Math B Exam is roughly 100 points.
+            // Assumption: Base questions ~35 points, Graph/Logic questions ~35 points, Hard ~30 points.
+            const basePoints = Math.round(35 * baseRate);
+            const graphPoints = Math.round(35 * graphRate);
+            const total = basePoints + graphPoints + guessScore;
+
+            // Update Text
+            valBase.innerText = sBase.value + '%';
+            valGraph.innerText = sGraph.value + '%';
+            totalDisplay.innerText = total;
+
+            // Update Status
+            if(total >= 40) {
+                statusDisplay.innerText = "穩過均標 (Safe)";
+                statusDisplay.className = "text-sm font-bold text-green-600 block mt-1";
+            } else if (total >= 35) {
+                statusDisplay.innerText = "均標邊緣 (Borderline)";
+                statusDisplay.className = "text-sm font-bold text-amber-600 block mt-1";
+            } else {
+                statusDisplay.innerText = "尚需努力 (Risk)";
+                statusDisplay.className = "text-sm font-bold text-red-500 block mt-1";
+            }
+
+            // Update Chart
+            stackChart.data.datasets[0].data[1] = basePoints;
+            stackChart.data.datasets[1].data[1] = graphPoints;
+            stackChart.data.datasets[2].data[1] = guessScore;
+            stackChart.update();
+        }
+
+        sBase.addEventListener('input', updateSimulation);
+        sGraph.addEventListener('input', updateSimulation);
+
+        // 3. Scroll Helper
+        window.scrollToSection = (id) => {
+            document.getElementById(id).scrollIntoView({ behavior: 'smooth' });
+        };
+
+        // Initialize
+        renderTimeline();
+        loadRoundDetail(0);
+        updateSimulation();
+
+    </script>
+</body>
+</html>
